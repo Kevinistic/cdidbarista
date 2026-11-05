@@ -8,10 +8,13 @@ features: auto read order, auto select cup/syrup, auto coffee minigame
 ## Installation
 1. Install Python 3.11 (MUST BE 3.11!!)
     1. Open Windows Store, install 'Python Install Manager'
-    2. Open Commmand Prompt, type `py install 3.11`
+    2. Open Command Prompt, type `py install 3.11`
 2. Click the green "<> Code" button above, then Download ZIP
 3. Unzip the project folder
 4. Open config.py on Notepad, set `LANG = "id"` or `LANG = "en"` depending on your in-game language.
+5. Still on config.py, set `UI_SCALE` to the scale value depending on your system.
+    1. Open Windows Settings, open System > Display.
+    2. Look for "Scale". That's your scale value. 100% > 1.0, 150% > 1.5.
 
 ## Usage
 Double-click `run.bat`, Do NOT double-click `main.py`.

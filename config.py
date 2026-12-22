@@ -23,7 +23,9 @@ _LOCALES = {
         "PICK_TITLE_MENU": "PESANANNYA APA?",       # pick_title_Menu
         "PICK_TITLE_FLAVOUR": "PILIH RASA",         # pick_title_Flavour
         # "Halo! Aku pesan [menu] ya." / "Halo! Aku pesan [menu], rasa [syrup] ya."
-        "ORDER_PATTERN": r"pes\w*\s+(.+?)\s+ya\b",
+        "SYRUP_DRINKS": ["Cappuccino", "Es Kopi Susu"],
+        "ORDER_PATTERN": r"pes\w*\s+(.+?)(?:\s+ya\b|$)",
+        "ORDER_END": r"\sya\b",                     # typed last: the whole order is on screen
         "SYRUP_PATTERN": r"r\w?sa\s*(.*?)(?:\s+ya\b|$)",
     },
     "en": {
@@ -34,7 +36,9 @@ _LOCALES = {
         "PICK_TITLE_MENU": "WHAT DID THEY ORDER?",
         "PICK_TITLE_FLAVOUR": "PICK A FLAVOUR",
         # "Hi! I'd like a [menu] please." / "Hi! I'd like a [menu] with [syrup] syrup."
-        "ORDER_PATTERN": r"like\s+an?\s+(.+?)(?:\s+please\b|[.!](?:\s|$)|$)",
+        "SYRUP_DRINKS": ["Cappuccino", "Iced Milk Coffee"],
+        "ORDER_PATTERN": r"\w*ke\s+an?\s+(.+?)(?:\s+please\b|[.!](?:\s|$)|$)",
+        "ORDER_END": r"please|syrup",
         "SYRUP_PATTERN": r"with\s*(.*?)(?:\s*syrup|$)",
     },
 }
@@ -49,6 +53,8 @@ PICK_TITLE_MENU = _L["PICK_TITLE_MENU"]
 PICK_TITLE_FLAVOUR = _L["PICK_TITLE_FLAVOUR"]
 ORDER_PATTERN = _L["ORDER_PATTERN"]
 SYRUP_PATTERN = _L["SYRUP_PATTERN"]
+ORDER_END = _L["ORDER_END"]
+SYRUP_DRINKS = _L["SYRUP_DRINKS"]   # drinks whose recipe has a "Flavour" step, so their order names a syrup
 
 SYRUPS =["Blueberry", "Caramel", "Grape", "Hazelnut", "Mango", "Maple",
           "Mint", "Orange", "Peach", "Raspberry", "Strawberry", "Vanilla"]

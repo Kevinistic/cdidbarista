@@ -108,11 +108,6 @@ class Overlay:
         ex = user32.GetWindowLongW(hwnd, -20)
         user32.SetWindowLongW(hwnd, -20, ex | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
 
-    def show_text(self, text):
-        """Replace the status line immediately (used before the event loop runs)."""
-        self.canvas.itemconfigure(self._status_item, text=text)
-        self.root.update_idletasks()
-
     def set_status(self, text, tag=None):
         """`tag` (e.g. "PAUSED") is shown next to the toggle key; None means running normally."""
         suffix = f" [{tag}]" if tag else ""
@@ -127,21 +122,16 @@ def main():
     # keeping out cuz windows doesnt like multiprocessing with frozen executables
     import config
     import cup
+    import ocr
     import order
     import syrup
 
-    overlay = Overlay(config.TOGGLE_KEY, config.FORCE_CLOSE_KEY)
-
-    # EasyOCR only finishes initializing on its first inference. Do that now,
-    # before the polling loop can see its first order/prompt.
-    overlay.show_text("Starting OCR models...")
     try:
-        order.warm_up_ocr()
-        print("OCR warmed up.")
-    except Exception as exc:
-        # Keep the bot usable if warm-up fails; normal polling will surface the
-        # same underlying OCR error in the overlay.
-        print(f"OCR warm-up failed: {exc}")
+        ocr.load()
+    except ocr.OcrUnavailable as exc:
+        raise SystemExit(str(exc))  # run.bat keeps the console open so the message can be read
+
+    overlay = Overlay(config.TOGGLE_KEY, config.FORCE_CLOSE_KEY)
 
     enabled_event = multiprocessing.Event()
     enabled_event.set()  # Default: ON (active)

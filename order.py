@@ -2,15 +2,14 @@ import re
 import time
 
 import cv2
-import easyocr
 import keyboard
-import numpy as np
 
+import ocr
 import textmatch
 import vision
 import winutil
 from config import (DEBUG, MENU, SYRUPS, ORDER, FRAME_DIFF_THRESHOLD, DIALOGUE_KEY,
-                    PROMPT_TEXT, ORDER_PATTERN, OCR_LANGS)
+                    PROMPT_TEXT, ORDER_PATTERN)
 
 winutil.set_dpi_aware()  # screen pixels match win32 coordinates 1:1
 
@@ -20,58 +19,13 @@ STATUS_UNFOCUSED = "UNFOCUSED"
 STATUS_NOT_FOUND = "NOT FOUND"
 STATUS_ERROR = "ERROR"
 
-# ---------------------------------------------------------------------------
-# EasyOCR reader: create ONCE (loading the models takes a few seconds).
-# gpu=True silently falls back to CPU if CUDA isn't available.
-# ---------------------------------------------------------------------------
-try:
-    import torch
-    USE_GPU = torch.cuda.is_available()
-except Exception:
-    USE_GPU = False
-
-reader = easyocr.Reader(OCR_LANGS, gpu=USE_GPU)
-
-# Reader construction loads the model files, but EasyOCR still performs some
-# lazy setup on its first inference (notably CUDA initialization when enabled).
-# Keep this state here so a warm-up is safe to call more than once.
-_ocr_warmed_up = False
-
-OCR_SCALE = 1 # upscale factor for ocr, originally 3
-ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!?,.' " # char whitelist
-MIN_CONFIDENCE = 0.2 # ignore detections below this confidence (0..1)
-
-
-def ocr_recognize_strip(gray):
-    """Text of a grayscale image that is a single line of text (skips the CRAFT detector)."""
-    h, w = gray.shape
-    parts = reader.recognize(gray, horizontal_list=[[0, w, 0, h]], free_list=[],
-                             detail=0, allowlist=ALLOWLIST)
-    return " ".join(parts)
-
-
-def warm_up_ocr():
-    """Run both EasyOCR stages once before the bot starts polling.
-
-    A blank, in-memory image is intentional: this primes the models without
-    needing Roblox to be open or relying on any screen content.
-    """
-    global _ocr_warmed_up
-    if _ocr_warmed_up:
-        return
-
-    # readtext exercises the CRAFT detector and recognition model together.
-    blank = np.zeros((64, 512, 3), dtype=np.uint8)
-    reader.readtext(blank, detail=0, allowlist=ALLOWLIST)
-    _ocr_warmed_up = True
-
-
 get_roblox_client_rect = winutil.get_game_rect
 
 # Boxes are placed inside the Roblox client viewport (Roblox UI "scale" values):
 # anchor, position and size are all fractions of the window.
 # dialogue text box
 DLG_ANCHOR, DLG_POS, DLG_SIZE = (0.5, 1.0), (0.5, 0.862), (0.54, 0.16)
+DLG_OCR_SCALE = 1.5
 # "click to continue" prompt strip (text from config.PROMPT_TEXT)
 PROMPT_ANCHOR, PROMPT_POS, PROMPT_SIZE = (0.5, 0.0), (0.5, 0.876), (0.2, 0.04)
 PROMPT_OCR_SCALE = 3
@@ -119,51 +73,17 @@ def snap_order(text):
     return textmatch.best_match(text, MENU), textmatch.best_match(text, SYRUPS)
 
 
-def prepare_for_ocr(frame, scale=OCR_SCALE):
-    """EasyOCR (CRAFT + CRNN) works best on natural, colored images, so we only
-    upscale. No binarization: the dark outline around the letters is a useful
-    cue for the detector, and thresholding tends to destroy it."""
-    if scale == 1:
-        return frame
-    return cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-
-
 def read_customer_order(debug=False, window=None):
     if window is None:
         window = get_roblox_client_rect()
     if window is None:
         raise RuntimeError("Could not find a visible Roblox window.")
 
-    crop_region = get_order_crop_region(window)
-
-    frame = vision.to_bgr(vision.grab(crop_region))
-    img = prepare_for_ocr(frame)
-
+    shot = vision.grab(get_order_crop_region(window))
+    order_text = ocr.read_text(shot, DLG_OCR_SCALE)
     if debug:
-        cv2.imwrite("debug_crop.png", frame)
-        cv2.imwrite("debug_scaled.png", img)
-
-    # keep only the text boxes with confidence >= MIN_CONFIDENCE, and sort them by their left edge
-    results = reader.readtext(
-        img,
-        detail=1,
-        paragraph=False,
-        allowlist=ALLOWLIST,
-        text_threshold=0.6,
-        low_text=0.3,
-        width_ths=0.8,      # merge words that are close horizontally into one box
-        mag_ratio=1.0,      # we already upscaled ourselves
-    )
-
-    kept = [(box, text, conf) for box, text, conf in results if conf >= MIN_CONFIDENCE]
-    # sort by the left edge (x of top-left corner) of each box
-    kept.sort(key=lambda r: r[0][0][0])
-
-    order_text = " ".join(text.strip() for _, text, _ in kept).strip()
-
-    if debug:
-        for box, text, conf in kept:
-            print(f"  {conf:.2f}  {text!r}")
+        cv2.imwrite("debug_crop.png", vision.to_bgr(shot))
+        print(f"  {order_text!r}")
 
     raw = extract_order(order_text)
     return raw, *snap_order(raw)
@@ -171,9 +91,7 @@ def read_customer_order(debug=False, window=None):
 
 def _prompt_strip_score(shot):
     """Similarity (0..1) of the prompt strip's text to PROMPT_TEXT."""
-    img = prepare_for_ocr(vision.to_bgr(shot), scale=PROMPT_OCR_SCALE)
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    return textmatch.ratio(ocr_recognize_strip(gray), PROMPT_TEXT)
+    return textmatch.ratio(ocr.read_text(shot, PROMPT_OCR_SCALE), PROMPT_TEXT)
 
 
 # Frame-diff state for prompt_visible: skip OCR when the strip hasn't changed.
@@ -301,8 +219,6 @@ class _Poller:
 def main(on_tick=None, enabled_event=None, on_status=None, schedule=None):
     """Start polling. `on_status(text, tag)` gets one of the STATUS_* tags (None while running)."""
     poller = _Poller(on_tick, enabled_event, on_status, schedule)
-    if DEBUG:
-        print("OCR ready.")
     poller.poll()
 
 

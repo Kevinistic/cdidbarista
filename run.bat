@@ -5,31 +5,38 @@ cd /d "%~dp0"
 echo Checking Python installation...
 where py >nul 2>&1
 if errorlevel 1 (
-    echo The Python launcher was not found. Install Python 3.11 from https://www.python.org/downloads/
+    echo The Python launcher was not found. Install Python 3.14 from https://www.python.org/downloads/
     echo Make sure "Add Python to PATH" is enabled during installation.
     pause
     exit /b 1
 )
 
-py -3.11 --version >nul 2>&1
-if errorlevel 1 (
-    echo Python 3.11 was not found. Install Python 3.11 from https://www.python.org/downloads/
+rem Use the newest installed Python that the packages in requirements.txt support.
+set "PYVER="
+for %%V in (3.14 3.13 3.12 3.11) do (
+    if not defined PYVER (
+        py -0 2>&1 | findstr /c:"%%V" >nul && set "PYVER=%%V"
+    )
+)
+if not defined PYVER (
+    echo No supported Python was found. Install Python 3.14 from https://www.python.org/downloads/
+    echo Versions 3.11 to 3.14 work.
     pause
     exit /b 1
 )
 
-rem Discard a virtual environment built with a different Python version.
+rem Discard a virtual environment built with an unsupported Python version.
 if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 11) else 1)" >nul 2>&1
+    ".venv\Scripts\python.exe" -c "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 14) else 1)" >nul 2>&1
     if errorlevel 1 (
-        echo Existing virtual environment is not Python 3.11, recreating...
+        echo Existing virtual environment uses an unsupported Python version, recreating...
         rmdir /s /q .venv
     )
 )
 
 if not exist ".venv\Scripts\python.exe" (
-    echo Creating virtual environment with Python 3.11...
-    py -3.11 -m venv .venv
+    echo Creating virtual environment with Python %PYVER%...
+    py -%PYVER% -m venv .venv
     if errorlevel 1 (
         echo Failed to create the virtual environment.
         pause

@@ -9,7 +9,7 @@ import textmatch
 import vision
 import winutil
 from config import (DEBUG, MENU, SYRUPS, ORDER, FRAME_DIFF_THRESHOLD, DIALOGUE_KEY,
-                    PROMPT_TEXT, ORDER_PATTERN)
+                    PROMPT_TEXT, ORDER_PATTERN, SYRUP_PATTERN)
 
 winutil.set_dpi_aware()  # screen pixels match win32 coordinates 1:1
 
@@ -25,10 +25,10 @@ get_roblox_client_rect = winutil.get_game_rect
 # anchor, position and size are all fractions of the window.
 # dialogue text box
 DLG_ANCHOR, DLG_POS, DLG_SIZE = (0.5, 1.0), (0.5, 0.862), (0.54, 0.16)
-DLG_OCR_SCALE = 1.5
+DLG_OCR_SCALES = (1.5, 2, 3)   # upscales to try until the order is complete
 # "click to continue" prompt strip (text from config.PROMPT_TEXT)
 PROMPT_ANCHOR, PROMPT_POS, PROMPT_SIZE = (0.5, 0.0), (0.5, 0.876), (0.2, 0.04)
-PROMPT_OCR_SCALE = 3
+PROMPT_OCR_SCALES = (2.5, 4)   # the second is only tried if the first does not match
 PROMPT_DEBUG = DEBUG
 PROMPT_CUTOFF = 0.47
 POLL_MS = 50
@@ -68,30 +68,52 @@ def extract_order(text):
     return m.group(1).strip() if m else text
 
 
-def snap_order(text):
-    """Snap noisy OCR text to (menu, syrup); either may be None."""
-    return textmatch.best_match(text, MENU), textmatch.best_match(text, SYRUPS)
+def split_order(text):
+    """(drink words, syrup words); the syrup words are None if the order does not mention one."""
+    m = re.search(SYRUP_PATTERN, text, re.IGNORECASE)
+    return (text[:m.start()], m.group(1)) if m else (text, None)
 
 
-def read_customer_order(debug=False, window=None):
-    if window is None:
-        window = get_roblox_client_rect()
-    if window is None:
-        raise RuntimeError("Could not find a visible Roblox window.")
+def read_customer_order(window, debug=False):
+    """(text, menu, syrup, complete). `complete` is False if the drink, or a syrup that was asked for, is unread.
 
+    Windows OCR can garble a word at one size and read it at another, so an incomplete read is repeated
+    at the other DLG_OCR_SCALES. Only what is still missing after that is guessed.
+    """
     shot = vision.grab(get_order_crop_region(window))
-    order_text = ocr.read_text(shot, DLG_OCR_SCALE)
     if debug:
         cv2.imwrite("debug_crop.png", vision.to_bgr(shot))
-        print(f"  {order_text!r}")
 
-    raw = extract_order(order_text)
-    return raw, *snap_order(raw)
+    texts, drinks, syrups, menu, syrup = [], [], [], None, None
+    for scale in DLG_OCR_SCALES:
+        text = extract_order(ocr.read_text(shot, scale))
+        if debug:
+            print(f"  [order x{scale}] {text!r}")
+        texts.append(text)
+        drink_words, syrup_words = split_order(text)
+        drinks.append(drink_words)
+        menu = menu or textmatch.best_match(drink_words, MENU)
+        if syrup_words is None:
+            syrup = syrup or textmatch.best_match(text, SYRUPS)
+        else:
+            syrups.append(syrup_words)
+            syrup = syrup or textmatch.closest([syrup_words], SYRUPS, cutoff=0.7)
+        if menu and (syrup or not syrups):
+            return text, menu, syrup, True
+
+    menu = menu or textmatch.closest(drinks, MENU)
+    syrup = syrup or textmatch.closest(syrups, SYRUPS)
+    return texts[0], menu, syrup, bool(menu and (syrup or not syrups))
 
 
 def _prompt_strip_score(shot):
     """Similarity (0..1) of the prompt strip's text to PROMPT_TEXT."""
-    return textmatch.ratio(ocr.read_text(shot, PROMPT_OCR_SCALE), PROMPT_TEXT)
+    score = 0.0
+    for scale in PROMPT_OCR_SCALES:
+        score = max(score, textmatch.ratio(ocr.read_text(shot, scale), PROMPT_TEXT))
+        if score >= PROMPT_CUTOFF:
+            break
+    return score
 
 
 # Frame-diff state for prompt_visible: skip OCR when the strip hasn't changed.
@@ -141,15 +163,22 @@ class _Poller:
             self.on_status(text, tag)
 
     def _read_order(self, window):
-        """One OCR pass; publishes the result to ORDER. True if a drink or syrup was recognised."""
-        raw, menu, syrup = read_customer_order(window=window)
+        """Read the order once and publish it to ORDER. True if the dialogue can be closed.
+
+        Every order has a drink, so without one the dialogue stays open. A missing syrup is only
+        accepted on the last try. Whatever could not be read is shown as "?".
+        """
+        raw, menu, syrup, complete = read_customer_order(window, debug=DEBUG)
         ORDER.update(menu=menu, syrup=syrup)
-        shown = " ".join(p for p in (menu, syrup) if p) or raw
+        if menu or syrup:
+            shown = " ".join(p for p in (menu or "?", syrup or ("" if complete else "?")) if p)
+        else:
+            shown = raw
         self.last_shown = shown
         self._status(f"Order: {shown}")
         if DEBUG:
             print(shown)
-        return bool(menu or syrup)
+        return complete or bool(menu and self.read_tries >= READ_TRIES)
 
     @staticmethod
     def _press_dialogue_key():

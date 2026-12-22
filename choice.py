@@ -21,7 +21,8 @@ COLS = (CHOICE_W - 28 + PAD) // (CELL_W + PAD)      # grid is 552 px wide -> 5
 TITLE_X, TITLE_Y, TITLE_H = 14, 32, 26
 TITLE_W = 160               # tuned for Windows OCR: narrower (80) or wider (280) strips often read as nothing
 TITLE_CUTOFF = 0.5          # tune with the debug print
-TITLE_OCR_SCALE = 3
+TITLE_OCR_SCALES = (3, 2)   # both are read: a title that is garbled at one size is readable at the other
+TITLE_MARGIN = 8            # added around the strip: Windows OCR can miss text that touches the edge
 CLICK_TRIES = 3             # clicks per opening of a picker (the first plus re-clicks while its title stays up)
 CLICK_GAP = 0.6             # seconds to wait for the picker to close before clicking again
 
@@ -35,12 +36,12 @@ class _TitleReader:
     """OCR of the picker's title strip.
 
     The cup and syrup pickers watch the very same strip, so one read serves both: the frame gate
-    makes the second picker's call in a tick return the text the first one just read.
+    makes the second picker's call in a tick return the texts the first one just read.
     """
 
     def __init__(self):
         self._gate = vision.FrameGate((48, 8), FRAME_DIFF_THRESHOLD)  # skip OCR while the strip is static
-        self._text = ""
+        self._texts = []
         self._last_debug_save = 0.0
 
     def read(self, win, s=UI_SCALE):
@@ -50,7 +51,7 @@ class _TitleReader:
         shot = vision.grab({"left": int(win["left"] + rx), "top": int(win["top"] + ry),
                             "width": rw, "height": rh})
         if self._gate.unchanged(shot):
-            return self._text
+            return self._texts
 
         now = time.time()
         should_save = DEBUG and (now - self._last_debug_save >= 1.0)
@@ -61,11 +62,13 @@ class _TitleReader:
             cv2.rectangle(full_bgr, (rx, ry), (rx + rw, ry + rh), (0, 255, 0), 2)
             cv2.imwrite("debug_choice_full.png", full_bgr)
 
-        self._text = ocr.read_text(shot, TITLE_OCR_SCALE)
+        margin = int(TITLE_MARGIN * s)
+        padded = cv2.copyMakeBorder(shot, margin, margin, margin, margin, cv2.BORDER_REPLICATE)
+        self._texts = [ocr.read_text(padded, scale) for scale in TITLE_OCR_SCALES]
         if should_save:
             cv2.imwrite("debug_choice_title.png", vision.to_bgr(shot))
-            print(f"[choice title] text: {self._text!r}")
-        return self._text
+            print(f"[choice title] text: {self._texts}")
+        return self._texts
 
 
 _titles = _TitleReader()
@@ -113,9 +116,9 @@ class ChoicePicker:
         self._last_click = 0.0
 
     def visible(self, win, s=UI_SCALE):
-        raw_text = _titles.read(win, s)
         sq_title = textmatch.squash(self.title)
-        return sq_title in textmatch.squash(raw_text) or textmatch.ratio(raw_text, self.title) >= TITLE_CUTOFF
+        return any(sq_title in textmatch.squash(text) or textmatch.ratio(text, self.title) >= TITLE_CUTOFF
+                   for text in _titles.read(win, s))
 
     def _click_choice(self, win):
         choice = ORDER[self.order_key]

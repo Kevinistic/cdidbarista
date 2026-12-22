@@ -23,7 +23,8 @@ _LOCALES = {
         "PICK_TITLE_MENU": "PESANANNYA APA?",       # pick_title_Menu
         "PICK_TITLE_FLAVOUR": "PILIH RASA",         # pick_title_Flavour
         # "Halo! Aku pesan [menu] ya." / "Halo! Aku pesan [menu], rasa [syrup] ya."
-        "ORDER_PATTERN": r"pesan\s+(.+?)\s+ya\b",
+        "ORDER_PATTERN": r"pes\w*\s+(.+?)\s+ya\b",
+        "SYRUP_PATTERN": r"r\w?sa\s*(.*?)(?:\s+ya\b|$)",
     },
     "en": {
         "MENU": ["Black Coffee", "Cappuccino", "Iced Milk Coffee", "Americano", "Latte",
@@ -33,7 +34,8 @@ _LOCALES = {
         "PICK_TITLE_MENU": "WHAT DID THEY ORDER?",
         "PICK_TITLE_FLAVOUR": "PICK A FLAVOUR",
         # "Hi! I'd like a [menu] please." / "Hi! I'd like a [menu] with [syrup] syrup."
-        "ORDER_PATTERN": r"like\s+an?\s+(.+?)(?:\s+please\b|[.!]|$)",
+        "ORDER_PATTERN": r"like\s+an?\s+(.+?)(?:\s+please\b|[.!](?:\s|$)|$)",
+        "SYRUP_PATTERN": r"with\s*(.*?)(?:\s*syrup|$)",
     },
 }
 
@@ -46,6 +48,7 @@ PROMPT_TEXT = _L["PROMPT_TEXT"]
 PICK_TITLE_MENU = _L["PICK_TITLE_MENU"]
 PICK_TITLE_FLAVOUR = _L["PICK_TITLE_FLAVOUR"]
 ORDER_PATTERN = _L["ORDER_PATTERN"]
+SYRUP_PATTERN = _L["SYRUP_PATTERN"]
 
 SYRUPS =["Blueberry", "Caramel", "Grape", "Hazelnut", "Mango", "Maple",
           "Mint", "Orange", "Peach", "Raspberry", "Strawberry", "Vanilla"]

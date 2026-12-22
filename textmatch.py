@@ -30,7 +30,7 @@ def contains(text, phrase, cutoff=0.75):
     return False
 
 
-def best_match(text, candidates, cutoff=0.7, longer_cutoff=0.8):
+def best_match(text, candidates, cutoff=0.7, longer_cutoff=0.75):
     """Best fuzzy match of any candidate against same-length word windows of text, or None.
 
     Compared with spaces removed and with windows of n-1..n+1 words, so OCR that glues or splits
@@ -59,3 +59,22 @@ def best_match(text, candidates, cutoff=0.7, longer_cutoff=0.8):
     best = max(scores, key=scores.get)
     longer = [c for c in scores if c != best and squash(best) in squash(c) and scores[c] >= longer_cutoff]
     return max(longer, key=scores.get) if longer else best
+
+
+def _blur(s):
+    """Merge letters Windows OCR mixes up in the game's font: "an" reads as "m", "l" as "t", "ap" as "."."""
+    return squash(s).replace("an", "m").replace("ap", "").replace("l", "t")
+
+
+def closest(readings, candidates, cutoff=0.55, margin=0.1):
+    """The candidate most like the whole of `readings` on average, or None unless it clearly beats the runner-up.
+
+    `readings` are OCR results of the same words, which must name exactly one candidate ("Gr.e" for "Grape").
+    """
+    if not readings:
+        return None
+    letters = ["".join(c for c in text if c.isalpha()) for text in readings]
+    ranked = sorted(((sum(max(ratio(t, c), ratio(_blur(t), _blur(c))) for t in letters) / len(letters), c)
+                     for c in candidates), reverse=True)
+    (best_score, best), (next_score, _) = ranked[:2]
+    return best if best_score >= cutoff and best_score - next_score >= margin else None

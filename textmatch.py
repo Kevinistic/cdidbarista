@@ -30,25 +30,32 @@ def contains(text, phrase, cutoff=0.75):
     return False
 
 
-def best_match(text, candidates, cutoff=0.7):
+def best_match(text, candidates, cutoff=0.7, longer_cutoff=0.8):
     """Best fuzzy match of any candidate against same-length word windows of text, or None.
 
     Compared with spaces removed and with windows of n-1..n+1 words, so OCR that glues or splits
     words ("ThailTea" for "Thai Tea", "Es Kopi Susu" read as "EsKopi Susu") still matches.
     A word glued to the one before it ("rasaVanilta") is split at the capital letter.
+    When the best match is part of a longer candidate that also matches ("Tea" in "Thai Tea"),
+    the longer one wins if it scores at least `longer_cutoff`.
     """
     words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).split()
-    best, best_score = None, cutoff
+    scores = {}
     sm = SequenceMatcher(None)
     for cand in candidates:
         sm.set_seq2(squash(cand))
         n = len(cand.split())
+        best_score = cutoff
         for size in range(max(1, n - 1), n + 2):
             for i in range(len(words) - size + 1):
                 sm.set_seq1(squash("".join(words[i:i + size])))
                 if sm.real_quick_ratio() <= best_score or sm.quick_ratio() <= best_score:
-                    continue  # cannot beat the current best
+                    continue  # cannot beat this candidate's best window
                 score = sm.ratio()
                 if score > best_score:
-                    best, best_score = cand, score
-    return best
+                    scores[cand] = best_score = score
+    if not scores:
+        return None
+    best = max(scores, key=scores.get)
+    longer = [c for c in scores if c != best and squash(best) in squash(c) and scores[c] >= longer_cutoff]
+    return max(longer, key=scores.get) if longer else best

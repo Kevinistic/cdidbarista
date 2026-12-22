@@ -12,9 +12,8 @@ features: auto read order, auto select cup/syrup, auto coffee minigame
 2. Click the green "<> Code" button above, then Download ZIP
 3. Unzip the project folder
 4. Open config.py on Notepad, set `LANG = "id"` or `LANG = "en"` depending on your in-game language.
-5. Still on config.py, set `UI_SCALE` to the scale value depending on your system.
-    1. Open Windows Settings, open System > Display.
-    2. Look for "Scale". That's your scale value. 100% > 1.0, 150% > 1.5.
+
+`run.bat` sets `UI_SCALE` from your Windows display scale on every launch. If you just changed the scale, sign out of Windows and back in first.
 
 Text is read with the OCR built into Windows, using its English pack (also for `LANG = "id"`). If the bot says the pack is missing, open PowerShell as administrator, run this, then start the bot again:
 
@@ -29,7 +28,7 @@ Double-click `run.bat`, Do NOT double-click `main.py`.
 
 F6 to toggle on/off, F7 to terminate. Keybinds changeable in config.py
 
-For manual setup, open a terminal in the project folder and run:
+For manual setup, set `UI_SCALE` in config.py to your Windows display scale (Settings > System > Display, 100% = 1.0, 150% = 1.5), then open a terminal in the project folder and run:
 
 ```text
 py -m venv .venv

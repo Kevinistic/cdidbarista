@@ -1,4 +1,4 @@
-"""Screen capture and change detection shared by the OCR modules (no EasyOCR dependency)."""
+"""Screen capture and change detection shared by the OCR and minigame modules."""
 import threading
 
 import cv2

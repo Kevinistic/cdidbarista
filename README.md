@@ -16,6 +16,14 @@ features: auto read order, auto select cup/syrup, auto coffee minigame
     1. Open Windows Settings, open System > Display.
     2. Look for "Scale". That's your scale value. 100% > 1.0, 150% > 1.5.
 
+Text is read with the OCR built into Windows, using its English pack (also for `LANG = "id"`). If the bot says the pack is missing, open PowerShell as administrator, run this, then start the bot again:
+
+```text
+Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
+```
+
+Updating from a version that used EasyOCR? Delete the `.venv` folder once to free the space it used; `run.bat` recreates it.
+
 ## Usage
 Double-click `run.bat`, Do NOT double-click `main.py`.
 
@@ -34,4 +42,4 @@ currently windows only
 ## Layout
 
 * `main.py` overlay and process setup, `order.py` order/dialogue OCR, `cup.py` / `syrup.py` picker clicks (both built on `choice.py`), `coffee.py` brew minigame bot.
-* Shared helpers: `vision.py` (screen capture + frame-change gate), `textmatch.py` (fuzzy OCR matching), `winutil.py` (game window + mouse input).
+* Shared helpers: `ocr.py` (Windows OCR), `vision.py` (screen capture + frame-change gate), `textmatch.py` (fuzzy OCR matching), `winutil.py` (game window + mouse input).

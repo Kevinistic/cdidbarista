@@ -7,7 +7,7 @@ import time
 
 import cv2
 
-import order
+import ocr
 import textmatch
 import vision
 import winutil
@@ -19,7 +19,7 @@ GRID_X, GRID_Y = 14, 40
 CELL_W, CELL_H, PAD = 104, 124, 8
 COLS = (CHOICE_W - 28 + PAD) // (CELL_W + PAD)      # grid is 552 px wide -> 5
 TITLE_X, TITLE_Y, TITLE_H = 14, 32, 26
-TITLE_W = CHOICE_W - 500
+TITLE_W = 160               # tuned for Windows OCR: narrower (80) or wider (280) strips often read as nothing
 TITLE_CUTOFF = 0.5          # tune with the debug print
 TITLE_OCR_SCALE = 3
 CLICK_TRIES = 3             # clicks per opening of a picker (the first plus re-clicks while its title stays up)
@@ -61,12 +61,9 @@ class _TitleReader:
             cv2.rectangle(full_bgr, (rx, ry), (rx + rw, ry + rh), (0, 255, 0), 2)
             cv2.imwrite("debug_choice_full.png", full_bgr)
 
-        img = order.prepare_for_ocr(vision.to_bgr(shot), scale=TITLE_OCR_SCALE)
+        self._text = ocr.read_text(shot, TITLE_OCR_SCALE)
         if should_save:
-            cv2.imwrite("debug_choice_title.png", img)
-
-        self._text = order.ocr_recognize_strip(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
-        if should_save:
+            cv2.imwrite("debug_choice_title.png", vision.to_bgr(shot))
             print(f"[choice title] text: {self._text!r}")
         return self._text
 

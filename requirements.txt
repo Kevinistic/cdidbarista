@@ -1,7 +1,12 @@
 opencv-python>=4.8,<6
 numpy>=1.26,<3
 mss>=9,<11
-easyocr>=1.7,<2
-torch>=2.2,<3
+winrt-runtime>=4.2,<5
+winrt-Windows.Foundation>=4!10.0.28000,<5!0
+winrt-Windows.Foundation.Collections>=4!10.0.28000,<5!0
+winrt-Windows.Globalization>=4!10.0.28000,<5!0
+winrt-Windows.Graphics.Imaging>=4!10.0.28000,<5!0
+winrt-Windows.Media.Ocr>=4!10.0.28000,<5!0
+winrt-Windows.Storage.Streams>=4!10.0.28000,<5!0
 pywin32>=306
 keyboard>=0.13,<1

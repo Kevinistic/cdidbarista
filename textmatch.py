@@ -1,4 +1,5 @@
 """Fuzzy text matching tolerant to OCR noise. Pure Python (difflib only)."""
+import re
 from difflib import SequenceMatcher
 
 
@@ -34,8 +35,9 @@ def best_match(text, candidates, cutoff=0.7):
 
     Compared with spaces removed and with windows of n-1..n+1 words, so OCR that glues or splits
     words ("ThailTea" for "Thai Tea", "Es Kopi Susu" read as "EsKopi Susu") still matches.
+    A word glued to the one before it ("rasaVanilta") is split at the capital letter.
     """
-    words = text.split()
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).split()
     best, best_score = None, cutoff
     sm = SequenceMatcher(None)
     for cand in candidates:
